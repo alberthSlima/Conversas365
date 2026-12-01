@@ -58,18 +58,18 @@ export async function GET(req: NextRequest) {
         }
       }, 15000);
       
-      const pollId = setInterval(() => {
-        if (!closed) {
-          tick();
-        }
-      }, 5000);
-      
-      await tick();
+      // Próxima consulta só 5 s depois que a anterior terminar (com setInterval, consulta lenta
+      // acumulava várias ao mesmo tempo na API).
+      let pollId: ReturnType<typeof setTimeout> | undefined;
+      async function poll() {
+        await tick();
+        if (!closed) pollId = setTimeout(poll, 5000);
+      }
 
       req.signal.addEventListener('abort', () => {
         if (!closed) {
           closed = true;
-          clearInterval(pollId);
+          clearTimeout(pollId);
           clearInterval(pingId);
           try {
             controller.close();
@@ -78,6 +78,8 @@ export async function GET(req: NextRequest) {
           }
         }
       });
+
+      await poll();
     },
   });
 

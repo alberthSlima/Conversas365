@@ -134,10 +134,23 @@ export function HubProvider({ children }: { children: React.ReactNode }) {
   }, [safeInvoke, logDashboard, log])
 
   // ---------------- Hub creation ----------------
+  // Passe curto do hub, pedido ao nosso servidor (que usa o login do cookie). O SignalR chama de novo a
+  // cada conexão/reconexão. Sem passe (falha ou API antiga), conecta sem token.
+  const accessTokenFactory = useCallback(async (): Promise<string> => {
+    try {
+      const r = await fetch('/api/hub-token', { method: 'POST', cache: 'no-store' })
+      if (!r.ok) return ''
+      const j = await r.json()
+      return typeof j?.accessToken === 'string' ? j.accessToken : ''
+    } catch {
+      return ''
+    }
+  }, [])
+
   const createConnection = useCallback((hubUrl: string, forceWebSockets = false) => {
     const withUrlOptions: signalR.IHttpConnectionOptions = forceWebSockets
-      ? { withCredentials: false, skipNegotiation: true, transport: signalR.HttpTransportType.WebSockets }
-      : { withCredentials: false };
+      ? { withCredentials: false, skipNegotiation: true, transport: signalR.HttpTransportType.WebSockets, accessTokenFactory }
+      : { withCredentials: false, accessTokenFactory };
     const conn = new signalR.HubConnectionBuilder()
       .withUrl(hubUrl, withUrlOptions)
       .withAutomaticReconnect([0, 2000, 10000, 30000])
@@ -183,7 +196,7 @@ export function HubProvider({ children }: { children: React.ReactNode }) {
     })
 
     return conn
-  }, [logDashboard, stopHeartbeat, rejoinAll, startHeartbeat, log, logEventVisual])
+  }, [logDashboard, stopHeartbeat, rejoinAll, startHeartbeat, log, logEventVisual, accessTokenFactory])
 
   // ---------------- Hub URL ----------------
   const ensureHubUrl = useCallback(async (): Promise<string | null> => {
